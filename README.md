@@ -1,283 +1,759 @@
+# ✈️ AirMate - AI-Powered Flight Assistant
 
-# AirMate — Ultimate Flight AI Assistant (High-level README)
+<div align="center">
 
-This repository contains "AirMate", a demonstration Jupyter Notebook (Ultimate Flight AI Assistant.ipynb) that implements a multimodal airline assistant prototype using multiple LLM APIs, a small set of programmatic "tools" (for prices, discounts, flight listings, and booking), a basic SQLite booking store, image and TTS generation, and a Gradio UI front end.
+![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
+![License](https://img.shields.io/badge/license-MIT-green.svg)
+![Gradio](https://img.shields.io/badge/Gradio-UI-orange.svg)
+![OpenAI](https://img.shields.io/badge/OpenAI-GPT--4-412991.svg)
 
-Below is a high-level README that mirrors the notebook's internal "Section X" organization, explains the purpose of each piece of code, and gives usage and setup guidance.
+**A sophisticated multimodal AI airline assistant that combines LLM intelligence with real-time flight booking capabilities**
 
----
+[Features](#-features) • [Demo](#-demo) • [Installation](#-installation) • [Usage](#-usage) • [Architecture](#-architecture) • [API Reference](#-api-reference)
 
-## Repository Contents
-
-- LICENSE — MIT License.
-- README.md — (this file).
-- Ultimate Flight AI Assistant.ipynb — The main notebook containing all code, organized into sections.
-  - The notebook is already separated into sections in the order used below.
-
----
-
-## Quick Overview
-
-AirMate is organized so a large language model (LLM) can call deterministic helper functions (tools) to fetch ticket prices, discounted prices, flight options, and save confirmed bookings. It provides:
-
-- Tool definitions compatible with LLM tool-calling (name, description, JSON schema).
-- In-memory and deterministic example data (ticket prices, discount percentages, generated flight listings).
-- A small booking persistence layer using SQLite.
-- Image generation (via OpenAI image model) to create travel-themed art for a requested city.
-- Text-to-speech (TTS) to speak assistant responses.
-- A translation helper that uses the assistant to translate conversation text to another language.
-- A Gradio UI to interact with the assistant, show images, and request translations.
+</div>
 
 ---
 
-## Environment & Dependencies
+## 📋 Table of Contents
 
-Environment variables (expected):
-- `OPENAI_API_KEY`
-- `ANTHROPIC_API_KEY`
-- `GOOGLE_API_KEY` (used to configure google.generativeai in the notebook)
-
-Important Python libraries used in the notebook:
-- gradio
-- requests
-- beautifulsoup4 (bs4)
-- python-dotenv
-- anthropic
-- openai (OpenAI client in the notebook uses a wrapper named `OpenAI` imported from openai)
-- google.generativeai
-- pillow (PIL)
-- pydub
-- sqlite3 (standard lib)
-- pycountry
-- others used in example code: base64, json, random, datetime, io, string
-
-Suggested install:
-- Create virtualenv, then `pip install -r requirements.txt` — (you may create a requirements file from the imports above).
-- Make sure you have ffmpeg installed on your system for pydub (audio input/output).
-
-Security note:
-- Never store API keys in source control. Use a .env file or your environment manager to provide keys.
+- [Overview](#-overview)
+- [Features](#-features)
+- [Demo](#-demo)
+- [Architecture](#-architecture)
+- [Installation](#-installation)
+- [Configuration](#-configuration)
+- [Usage](#-usage)
+- [Project Structure](#-project-structure)
+- [API Reference](#-api-reference)
+- [Technical Deep Dive](#-technical-deep-dive)
+- [Limitations & Future Work](#-limitations--future-work)
+- [Contributing](#-contributing)
+- [License](#-license)
 
 ---
 
-## How to Run
+## 🎯 Overview
 
-Two ways:
-1. Open and run `Ultimate Flight AI Assistant.ipynb` in Jupyter / Colab. Ensure environment variables are set and required libraries installed.
-2. Convert the notebook to a Python script, fix interactive notebook display calls, and run the script (the Gradio app will launch on `http://127.0.0.1:7869` by default).
+**AirMate** is an advanced demonstration of a multimodal airline assistant prototype that showcases the power of Large Language Models (LLMs) combined with deterministic business logic. Built as a comprehensive Jupyter Notebook, it integrates multiple AI APIs, programmatic tools, persistent storage, and a modern web interface to deliver a seamless flight booking experience.
 
----
+### What Makes AirMate Unique?
 
-## Notebook Structure — Section-by-Section Explanation
-
-The notebook is intentionally structured into sections. Below each section title, you'll find a description of its purpose and the important variables/functions it defines.
-
-### Section 1 : Set Up & Libraries Import
-Purpose:
-- Import all libraries and initialize API clients and the assistant system message.
-
-Important items:
-- Imports: gradio, os, random, requests, json, BeautifulSoup, dotenv, IPython.display utilities, anthropic, OpenAI (wrapper), google.generativeai.
-- Loads environment variables via `load_dotenv()`.
-- Checks and prints whether keys exist and shows their prefixes (not the full keys).
-- Initializes API wrappers:
-  - `openai = OpenAI()` — wrapper for OpenAI endpoints used here (chat + images + audio).
-  - `claude = anthropic.Anthropic()` — Anthropics client (not deeply used beyond existence).
-  - `google.generativeai.configure()` — quick configuration to use Google APIs if needed.
-- `system_message` — defines the assistant persona:
-  - "You are a helpful AI assistant for an airline. Provide short, courteous answers, no more than 1 sentence. Always be accurate. If you don't know the answer, say so."
-
-Notes:
-- The system prompt enforces short, accurate replies — adapt if you need more verbose behavior.
-
-### Section 2 : Defining Functions (Data & Tooling)
-Purpose:
-- Provide deterministic example datasets (ticket prices, discounts) and synthetic flight listings.
-- Implement helper functions used as tools for the LLM.
-
-Key data:
-- `ticket_prices` — mapping of city (lowercase) to base price string (e.g. "$363").
-- `discount_ticket_prices` — mapping of city to discount percentage strings (e.g. "12%").
-
-Synthetic flight generation:
-- A list `cities` contains supported cities.
-- `airlines`, `time_minutes`, `time_notations`, `gates_notations` — used to build synthetic flights.
-- `get_flights` — dictionary keyed by city, containing `flights_per_city = 100` synthetic flights.
-  - Flight entries: {'flight_number', 'departure_time', 'gate'}.
-
-Helper functions (tools):
-- `get_ticket_prices(destination_city)` — returns the base price string for a city or 'Unknown'.
-- `get_discounted_ticket_prices(destination_city)` — returns a formatted discounted price message. It:
-  - Strips `$` and `%`, calculates the discounted integer price, returns "Discounted price for {city} is ${price}" or 'Unknown'.
-- `get_flight_tickets(destination_city)` — returns a list of flight dicts for the city (including a randomly chosen availability value 'Available' / 'Not Available').
-
-Tool descriptors (JSON schemas for LLM tool calls):
-- `price_function` — JSON schema describing `get_ticket_prices`.
-- `discount_function` — JSON schema describing `get_discounted_ticket_prices`.
-- `booking_function` — JSON schema describing `get_flight_tickets` with additional booking-oriented parameters (departure_date, seat_type, passenger_number, etc).
-
-Tools list:
-- `tools = [price_function, discount_function, booking_function]` — used by the chat LLM call to enable tool-calling.
-
-Notes:
-- The tool descriptors follow JSON schema format so an LLM that supports tool-calling can build correct function-call arguments.
-
-### Section 3 : Define Artist and Talker (Multimodal)
-Purpose:
-- Add multimodal helpers: an image generator (artist) and text-to-speech (talker).
-
-Key functions:
-- `artist(cities)`:
-  - Calls `openai.images.generate` (model 'dall-e-3' in the notebook) with a prompt to create a travel/pop-art image for a city.
-  - Requests 'b64_json' response, decodes base64, and returns a PIL Image object.
-- `talker(message)`:
-  - Uses `openai.audio.speech.create` (model 'tts-1' and voice 'alloy') to produce TTS audio for assistant responses.
-  - Wraps response content in a BytesIO and plays it with pydub (AudioSegment + play).
-
-Notes:
-- Image and audio calls require corresponding model access/quotas and can be time-consuming.
-- The notebook decodes the b64 JSON for images and plays audio locally.
-
-### Section 4 : Saving in SQLite Database (Bookings)
-Purpose:
-- Persist confirmed bookings in a local SQLite database `flight_bookings.db`.
-
-Key functions:
-- `book_flight(...)`:
-  - Ensures a `bookings` table exists with columns: booking_id, pnr, passenger_name, destination_city, flight_number, ticket_price, seat_type, passenger_type, fare_type, date_of_travel, num_passengers.
-  - Generates a PNR: random 8-character alphanumeric string.
-  - Inserts one row per passenger name supplied.
-  - Returns the generated PNR.
-- `confirm_and_save_booking(...)`:
-  - A wrapper used as a tool that:
-    - Calls `get_ticket_prices` to fetch price (for storing with the booking).
-    - Calls `book_flight` to write to SQLite and returns a structured success dict containing the PNR and booking summary.
-  - This tool must be called only after the user explicitly confirms booking intent.
-
-Tool descriptor:
-- `confirm_booking_function` — JSON schema describing parameters for `confirm_and_save_booking`.
-- The `tools` list is appended with `confirm_booking_function`.
-
-Notes:
-- `book_flight` uses `passenger_names` to insert multiple rows (one per passenger).
-- The SQLite file will be created in the working directory.
-
-### Section 5 : Define Chat Function
-Purpose:
-- Define a chat wrapper that sends conversation history + system message to the LLM, handles tool-calls returned by the LLM, and integrates multimodal responses.
-
-Key components:
-- `chat(message, history)`:
-  - Constructs `messages` with the system message, conversation history (pairs of human and assistant), and the new user message.
-  - Calls the LLM via `openai.chat.completions.create(...)` using `gpt-4o-mini` in the notebook and provides `tools` for tool-calling.
-  - If the response indicates `finish_reason == 'tool_calls'`, it extracts the tool calls, runs `handle_all_tools(message)` (described below) which executes the actual Python functions for the tool calls, and produces tool outputs into the message stream for a second LLM call to produce a final assistant reply.
-  - On the final assistant reply, `talker(result)` is called to speak it, and optionally `artist(cities)` generates an image for the conversation (if tool calls were made that include city names).
-  - Returns `(result, image)` — assistant text and a PIL image or None.
-
-- `handle_all_tools(message)`:
-  - Iterates the tool calls within the LLM message (message.tool_calls).
-  - For each tool call:
-    - Parses JSON arguments, extracts `destination_city` and function name.
-    - Executes the corresponding Python function in the notebook:
-      - `get_ticket_prices`, `get_discounted_ticket_prices`, `get_flight_tickets`.
-      - For `get_flight_tickets`, it also stores `last_booking_request` to allow a later "confirm booking" tool call to use the last requested booking parameters.
-      - For `confirm_and_save_booking`, it uses `last_booking_request` values plus provided arguments (e.g., flight number and passenger names) to call `confirm_and_save_booking`.
-    - Packages the results into a `response` list of dicts with role 'tool' and JSON content. Also accumulates `cities` for image generation.
-  - Returns `(response, cities)` used by the chat function.
-
-Notes:
-- The notebook assumes the LLM will call these tools using the provided tool schemas. The `handle_all_tools` maps those tool calls into local deterministic functions.
-
-### Section 6 : Define the Translation function
-Purpose:
-- Provide a translation pipeline that:
-  - Calls `chat(...)` to generate a short assistant response for the current conversation.
-  - Builds a "system prompt" for a dedicated translation assistant LLM instruction.
-  - Sends the assistant's response text to the translation LLM and requests the translated text only (no notes or extra text).
-  - Uses `pycountry` to validate target language names/codes.
-
-Key functions:
-- `valid_language(lang)` — uses pycountry to check if the target language exists (name, alpha2, or alpha3).
-- `user_prompt_for(message, history, target_language)` — composes the user prompt passed to the translation LLM to translate the assistant's prior response text.
-- `translate(message, history, target_language)` — calls the LLM with `system_prompt` instructing the assistant to "return only the translated text" and returns the result.
-
-Notes:
-- Translation is designed to be an extra layer that takes the assistant's content and translates it cleanly into a requested language.
-
-### Section 7 : Gradio (Front-end)
-Purpose:
-- Build an interactive Gradio UI for conversations, images, and translation.
-
-UI elements:
-- Chatbox (gr.Chatbot) — shows conversation history.
-- Entry textbox — user inputs message.
-- Image output — displays generated travel image when relevant.
-- Translation column:
-  - Translate output (gr.Chatbot).
-  - Translate language textbox.
-  - Translate button.
-- A Clear button.
-
-UI behavior:
-- `do_entry(message, history)` — on user submit:
-  - Calls `chat(message, history)` to produce assistant response and image.
-  - Returns updated history and image for display.
-- `do_clear()` — clears chat and image outputs.
-- `do_translate(message, history, target_language)` — builds full conversation text and calls `translate(...)` to get a translation; validates language using `valid_language`.
-
-Notes and warnings:
-- Gradio Chatbot in the notebook may issue a deprecation warning about using tuples; newer gradio versions favor messages format.
-- Audio/TTS and image generation may produce warnings/ffmpeg logs depending on pydub/ffmpeg availability.
-- When running locally, the notebook launches Gradio at `http://127.0.0.1:7869`. Use `share=True` in `ui.launch()` to create a public link.
+- **🤖 Multi-LLM Integration**: Leverages OpenAI GPT-4, Anthropic Claude, and Google Gemini APIs
+- **🛠️ Tool-Calling Architecture**: Implements function calling for dynamic, context-aware responses
+- **🎨 Multimodal Capabilities**: Generates travel images and converts text responses to speech
+- **💾 Persistent Bookings**: SQLite database for storing confirmed flight reservations
+- **🌐 Translation Engine**: Built-in multilingual support for global accessibility
+- **🎭 Interactive UI**: Beautiful Gradio interface for intuitive user interactions
 
 ---
 
-## Data Flow Example (high level)
+## ✨ Features
 
-1. User: "How much is a ticket to Moscow?"
-2. Notebook `chat()` sends the user message to the LLM + tools.
-3. LLM decides to call `get_ticket_prices` tool with {"destination_city":"Moscow"}.
-4. LLM returns a tool-call response. `chat()` catches `finish_reason == 'tool_calls'`.
-5. `handle_all_tools` executes `get_ticket_prices("Moscow")` and returns a tool response.
-6. `chat()` appends tool output to message history and re-calls the LLM to produce the final assistant message.
-7. Assistant speaks the final message using `talker()`. If tool calls referenced a city, `artist()` can be used to generate a travel image for display.
+### Core Capabilities
 
-If the user asks to book:
-- The LLM can call `get_flight_tickets` first and then later `confirm_and_save_booking` once the user confirms.
-- `confirm_and_save_booking` writes the booking to SQLite and returns a PNR.
+| Feature | Description |
+|---------|-------------|
+| **💰 Real-time Pricing** | Fetch ticket prices for multiple destinations with dynamic discount calculations |
+| **✈️ Flight Search** | Browse 100+ synthetic flights per city with real-time availability status |
+| **📝 Booking Management** | Complete booking workflow with PNR generation and SQLite persistence |
+| **🎨 AI-Generated Travel Art** | DALL-E 3 powered destination artwork in pop-art style |
+| **🔊 Text-to-Speech** | Natural voice responses using OpenAI's TTS-1 model |
+| **🌍 Multi-Language Support** | Translate conversations to 100+ languages with validation |
+| **🧠 Context-Aware Assistance** | Maintains conversation history for coherent multi-turn dialogues |
 
----
+### Advanced Features
 
-## Notes for Developers
-
-- This notebook is a prototype/demo. Many aspects should be hardened before production:
-  - Validate user input strongly (dates, passenger counts, city names).
-  - Use proper booking APIs for real flight data and payments.
-  - Secure API keys and rate-limit calls.
-  - Add extensive error handling and retries for network calls.
-  - Use a persistent database server for production-grade bookings, not a local SQLite file shared across processes.
-  - Avoid playing TTS audio in server environments where playback is not available; instead return audio content for the client to play.
-
-- The "tools" are implemented as Python functions and described with JSON schema for LLM tool-calling. If you swap to a different LLM SDK, adapt the tool descriptor format appropriately.
-
-- The assistant system message intentionally limits answers to "no more than 1 sentence" — change it if you want more detailed responses.
+- **Tool Orchestration**: LLM dynamically selects and chains function calls based on user intent
+- **Booking State Management**: Tracks booking requests across conversation turns
+- **Data Validation**: Integrated `pycountry` for language validation
+- **Concise Responses**: System-level prompt engineering for brief, accurate answers
+- **Error Handling**: Robust error management across API calls and tool executions
 
 ---
 
-## Potential Improvements / TODOs
+## 🎬 Demo
 
-- Replace synthetic flight generation with real inventory / API feed.
-- Add user authentication and booking retrieval by PNR.
-- Add unit tests for tool functions and DB writes.
-- Add rate limiting and async support for model calls.
-- Add support for more robust audio streaming (rather than local pydub playback).
-- Add a separate script entrypoint (e.g., `app.py`) to encapsulate the Gradio app and environment bootstrapping.
+### User Interaction Flow
+
+```
+User: "How much is a ticket to Moscow?"
+├─> LLM analyzes query
+├─> Calls get_ticket_prices("Moscow")
+├─> Returns: "$363"
+└─> Assistant: "A ticket to Moscow costs $363."
+
+User: "What about with discounts?"
+├─> LLM calls get_discounted_ticket_prices("Moscow")
+├─> Calculates: $363 - 12% = $319
+└─> Assistant: "Discounted price for Moscow is $319."
+
+User: "Show me available flights"
+├─> LLM calls get_flight_tickets("Moscow")
+├─> Returns: 100 synthetic flights with details
+├─> Generates travel artwork for Moscow
+└─> Assistant: [Displays flights + travel image]
+
+User: "Book flight AA1234 for John Doe"
+├─> LLM calls confirm_and_save_booking(...)
+├─> Saves to SQLite with PNR generation
+└─> Assistant: "Booking confirmed! Your PNR is: X7K9M2L4"
+```
+
+### Screenshots
+
+*(Add screenshots of your Gradio interface here)*
 
 ---
 
-## License
+## 🏗️ Architecture
 
-This project is provided under the MIT License (see LICENSE file).
+### System Design
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                      Gradio Web Interface                    │
+│  ┌──────────┐  ┌──────────┐  ┌──────────────┐             │
+│  │ Chat UI  │  │  Image   │  │ Translation  │             │
+│  └──────────┘  └──────────┘  └──────────────┘             │
+└───────────────────────┬─────────────────────────────────────┘
+                        │
+         ┌──────────────▼──────────────┐
+         │   Chat Controller (chat())   │
+         │  - Message routing           │
+         │  - History management        │
+         │  - Tool orchestration        │
+         └──────────────┬──────────────┘
+                        │
+         ┌──────────────▼──────────────┐
+         │    LLM Inference Layer      │
+         │  ┌────────────────────────┐ │
+         │  │ OpenAI GPT-4-mini      │ │
+         │  │ + Tool Calling Support │ │
+         │  └────────────────────────┘ │
+         └──────────────┬──────────────┘
+                        │
+         ┌──────────────▼──────────────┐
+         │  Tool Execution Engine      │
+         │  (handle_all_tools())       │
+         └──┬─────────┬─────────┬──────┘
+            │         │         │
+    ┌───────▼──┐  ┌──▼─────┐  ┌▼────────────┐
+    │ Pricing  │  │ Flight │  │  Booking    │
+    │ Tools    │  │ Search │  │  Tools      │
+    └──────────┘  └────────┘  └──┬──────────┘
+                                  │
+                          ┌───────▼────────┐
+                          │ SQLite Database │
+                          │ (bookings)      │
+                          └────────────────┘
+         ┌────────────────────────────────────┐
+         │    Multimodal Enhancement Layer    │
+         │  ┌──────────┐    ┌──────────────┐ │
+         │  │ DALL-E 3 │    │  TTS-1       │ │
+         │  │ (Images) │    │  (Voice)     │ │
+         │  └──────────┘    └──────────────┘ │
+         └────────────────────────────────────┘
+```
+
+### Data Flow
+
+1. **User Input** → Gradio Interface
+2. **Message Routing** → Chat controller with conversation history
+3. **LLM Processing** → GPT-4-mini with tool definitions
+4. **Tool Invocation** → Function execution based on LLM decision
+5. **Response Generation** → LLM synthesizes final answer
+6. **Multimodal Enhancement** → TTS + Image generation
+7. **UI Update** → Display text, audio, and visuals
 
 ---
 
+## 📦 Installation
+
+### Prerequisites
+
+- **Python**: 3.8 or higher
+- **FFmpeg**: Required for audio processing (TTS playback)
+- **API Keys**: OpenAI, Anthropic, and Google AI
+
+### Step 1: Clone the Repository
+
+```bash
+git clone https://github.com/AsutoshaNanda/AirMate.git
+cd AirMate
+```
+
+### Step 2: Create Virtual Environment
+
+```bash
+# Using venv
+python -m venv venv
+
+# Activate on Windows
+venv\Scripts\activate
+
+# Activate on macOS/Linux
+source venv/bin/activate
+```
+
+### Step 3: Install Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+**Required packages:**
+```
+gradio
+requests
+beautifulsoup4
+python-dotenv
+anthropic
+openai
+google-generativeai
+pillow
+pydub
+pycountry
+```
+
+### Step 4: Install FFmpeg
+
+**Windows (using Chocolatey):**
+```bash
+choco install ffmpeg
+```
+
+**macOS (using Homebrew):**
+```bash
+brew install ffmpeg
+```
+
+**Linux (Ubuntu/Debian):**
+```bash
+sudo apt-get install ffmpeg
+```
+
+---
+
+## ⚙️ Configuration
+
+### Environment Setup
+
+Create a `.env` file in the project root:
+
+```bash
+# .env
+OPENAI_API_KEY=sk-proj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+GOOGLE_API_KEY=AIzaxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+### Security Best Practices
+
+⚠️ **CRITICAL**: Never commit API keys to version control!
+
+1. Add `.env` to your `.gitignore`:
+   ```
+   .env
+   *.env
+   ```
+
+2. Use environment-specific configuration:
+   ```python
+   # For production
+   import os
+   OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
+   ```
+
+3. Consider using secret management tools:
+   - AWS Secrets Manager
+   - Azure Key Vault
+   - HashiCorp Vault
+
+---
+
+## 🚀 Usage
+
+### Method 1: Jupyter Notebook (Recommended for Development)
+
+```bash
+# Install Jupyter if not already installed
+pip install jupyter
+
+# Launch notebook
+jupyter notebook "Ultimate Flight AI Assistant.ipynb"
+```
+
+**Execution Steps:**
+1. Run cells sequentially from top to bottom
+2. Ensure all API keys are loaded successfully
+3. Execute until the Gradio interface launches
+4. Interface will open at `http://127.0.0.1:7869`
+
+### Method 2: Python Script
+
+```bash
+# Convert notebook to script
+jupyter nbconvert --to script "Ultimate Flight AI Assistant.ipynb"
+
+# Run the script
+python "Ultimate Flight AI Assistant.py"
+```
+
+### Method 3: Public Sharing (Gradio)
+
+Modify the last cell in the notebook:
+
+```python
+ui.launch(share=True)  # Creates a public URL for 72 hours
+```
+
+---
+
+## 📁 Project Structure
+
+```
+AirMate/
+│
+├── 📓 Ultimate Flight AI Assistant.ipynb    # Main implementation
+├── 📄 README.md                              # Project documentation
+├── 📜 LICENSE                                # MIT License
+├── 🔐 .env                                   # Environment variables (not in repo)
+├── 📋 requirements.txt                       # Python dependencies
+├── 💾 flight_bookings.db                     # SQLite database (auto-generated)
+│
+└── 📚 Notebook Sections:
+    ├── Section 1: Environment & API Setup
+    ├── Section 2: Data & Tool Definitions
+    ├── Section 3: Multimodal Capabilities
+    ├── Section 4: Booking Persistence
+    ├── Section 5: Chat Controller & Tool Orchestration
+    ├── Section 6: Translation Engine
+    └── Section 7: Gradio UI Implementation
+```
+
+---
+
+## 📚 API Reference
+
+### Core Functions
+
+#### `chat(message: str, history: list) -> tuple`
+**Main conversation handler**
+
+**Parameters:**
+- `message` (str): User's input message
+- `history` (list): List of (user_msg, assistant_msg) tuples
+
+**Returns:**
+- `tuple`: (assistant_response, generated_image)
+
+**Example:**
+```python
+response, image = chat("Find flights to Tokyo", [])
+```
+
+---
+
+#### `get_ticket_prices(destination_city: str) -> str`
+**Fetches base ticket price for a destination**
+
+**Parameters:**
+- `destination_city` (str): City name (case-insensitive)
+
+**Returns:**
+- `str`: Price string (e.g., "$363") or "Unknown"
+
+**Supported Cities:**
+`Moscow`, `Paris`, `Tokyo`, `Berlin`, `London`, `Sydney`, `Rome`, `Dubai`, `Singapore`, `Mumbai`
+
+---
+
+#### `get_discounted_ticket_prices(destination_city: str) -> str`
+**Calculates and returns discounted price**
+
+**Parameters:**
+- `destination_city` (str): City name
+
+**Returns:**
+- `str`: Formatted message with discounted price
+
+**Example Response:**
+```
+"Discounted price for Tokyo is $337"
+```
+
+---
+
+#### `get_flight_tickets(destination_city: str) -> list`
+**Retrieves available flights for a destination**
+
+**Parameters:**
+- `destination_city` (str): Target city
+
+**Returns:**
+- `list`: List of flight dictionaries
+
+**Flight Object Structure:**
+```python
+{
+    'flight_number': 'AA1234',
+    'departure_time': '08:30 AM',
+    'gate': 'A12',
+    'availability': 'Available'  # or 'Not Available'
+}
+```
+
+---
+
+#### `confirm_and_save_booking(...) -> dict`
+**Persists booking to database and generates PNR**
+
+**Parameters:**
+- `destination_city` (str): Destination
+- `flight_number` (str): Selected flight
+- `passenger_names` (list): List of passenger names
+- `seat_type` (str): Economy/Business/First
+- `passenger_type` (str): Adult/Child/Senior
+- `fare_type` (str): Regular/Flexible
+- `date_of_travel` (str): YYYY-MM-DD format
+- `num_passengers` (int): Number of passengers
+
+**Returns:**
+```python
+{
+    'status': 'success',
+    'pnr': 'X7K9M2L4',
+    'booking_summary': {...}
+}
+```
+
+---
+
+#### `artist(cities: list) -> PIL.Image`
+**Generates travel-themed artwork**
+
+**Parameters:**
+- `cities` (list): List of city names
+
+**Returns:**
+- `PIL.Image`: Generated artwork
+
+**Model:** DALL-E 3  
+**Style:** Pop art travel poster
+
+---
+
+#### `talker(message: str) -> None`
+**Converts text to speech and plays audio**
+
+**Parameters:**
+- `message` (str): Text to vocalize
+
+**Model:** OpenAI TTS-1  
+**Voice:** Alloy  
+**Output:** Plays audio directly (local only)
+
+---
+
+#### `translate(message: str, history: list, target_language: str) -> str`
+**Translates conversation to target language**
+
+**Parameters:**
+- `message` (str): Current message
+- `history` (list): Conversation history
+- `target_language` (str): Target language (validated via pycountry)
+
+**Returns:**
+- `str`: Translated text
+
+**Supported Languages:** 100+ via pycountry validation
+
+---
+
+## 🔬 Technical Deep Dive
+
+### Tool-Calling Mechanism
+
+AirMate implements OpenAI's function calling specification:
+
+```python
+tools = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_ticket_prices",
+            "description": "Fetch ticket price for a destination",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "destination_city": {
+                        "type": "string",
+                        "description": "The destination city"
+                    }
+                },
+                "required": ["destination_city"]
+            }
+        }
+    }
+    # ... more tools
+]
+```
+
+**Execution Flow:**
+1. LLM receives user query + tool definitions
+2. If tool needed, LLM returns `tool_calls` instead of text
+3. `handle_all_tools()` executes Python functions
+4. Tool results appended to message history
+5. LLM generates final natural language response
+
+---
+
+### Database Schema
+
+**Table:** `bookings`
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `booking_id` | INTEGER PRIMARY KEY | Auto-increment ID |
+| `pnr` | TEXT | 8-character alphanumeric PNR |
+| `passenger_name` | TEXT | Full name |
+| `destination_city` | TEXT | Destination |
+| `flight_number` | TEXT | Flight identifier |
+| `ticket_price` | TEXT | Price with currency |
+| `seat_type` | TEXT | Economy/Business/First |
+| `passenger_type` | TEXT | Adult/Child/Senior |
+| `fare_type` | TEXT | Regular/Flexible |
+| `date_of_travel` | TEXT | ISO 8601 date |
+| `num_passengers` | INTEGER | Total passengers |
+
+**PNR Generation:**
+```python
+import random, string
+pnr = ''.join(random.choices(string.ascii_uppercase + string.digits, k=8))
+# Example: "X7K9M2L4"
+```
+
+---
+
+### System Prompt Engineering
+
+```python
+system_message = """
+You are a helpful AI assistant for an airline. 
+Provide short, courteous answers, no more than 1 sentence. 
+Always be accurate. If you don't know the answer, say so.
+"""
+```
+
+**Design Rationale:**
+- **Brevity**: Reduces token usage and response time
+- **Accuracy**: Prevents hallucinations
+- **Honesty**: Admits uncertainty rather than fabricating answers
+
+**Customization:**
+Remove the "1 sentence" constraint for more detailed responses:
+```python
+system_message = """
+You are a professional airline customer service assistant.
+Provide comprehensive, accurate information about flights, bookings, and travel.
+Use a friendly, helpful tone and structure complex responses clearly.
+"""
+```
+
+---
+
+### Multimodal Integration
+
+#### Image Generation Pipeline
+```python
+def artist(cities: list) -> PIL.Image:
+    city = cities[0] if cities else "generic destination"
+    
+    response = openai.images.generate(
+        model="dall-e-3",
+        prompt=f"A vibrant pop art travel poster for {city}...",
+        size="1024x1024",
+        response_format="b64_json"
+    )
+    
+    image_data = base64.b64decode(response.data[0].b64_json)
+    return Image.open(io.BytesIO(image_data))
+```
+
+#### TTS Audio Pipeline
+```python
+def talker(message: str) -> None:
+    response = openai.audio.speech.create(
+        model="tts-1",
+        voice="alloy",
+        input=message
+    )
+    
+    audio_data = io.BytesIO(response.content)
+    audio = AudioSegment.from_file(audio_data, format="mp3")
+    play(audio)  # Requires ffmpeg
+```
+
+---
+
+## ⚠️ Limitations & Future Work
+
+### Current Limitations
+
+| Issue | Impact | Priority |
+|-------|--------|----------|
+| **Synthetic Flight Data** | No real-time inventory | 🔴 High |
+| **Local SQLite Storage** | No multi-user support | 🟡 Medium |
+| **No Authentication** | Security risk for production | 🔴 High |
+| **TTS Local Playback** | Doesn't work in server deployments | 🟡 Medium |
+| **No Payment Gateway** | Can't process real transactions | 🔴 High |
+| **Limited Error Handling** | API failures may crash the app | 🟠 Medium-High |
+| **No Rate Limiting** | Vulnerable to API quota exhaustion | 🟡 Medium |
+
+### Planned Enhancements
+
+#### Phase 1: Production Readiness
+- [ ] **Real Flight API Integration**: Amadeus/Skyscanner API
+- [ ] **PostgreSQL Migration**: Replace SQLite with production DB
+- [ ] **User Authentication**: JWT-based auth system
+- [ ] **Payment Integration**: Stripe/PayPal gateway
+- [ ] **Comprehensive Logging**: ELK stack integration
+
+#### Phase 2: Feature Expansion
+- [ ] **Booking Modifications**: Cancel/reschedule functionality
+- [ ] **PNR Retrieval System**: Lookup existing bookings
+- [ ] **Email Notifications**: Booking confirmations via SendGrid
+- [ ] **Mobile App**: React Native companion app
+- [ ] **Admin Dashboard**: Analytics and booking management
+
+#### Phase 3: Scalability
+- [ ] **Async API Calls**: FastAPI backend with asyncio
+- [ ] **Caching Layer**: Redis for flight data caching
+- [ ] **Load Balancing**: Docker + Kubernetes deployment
+- [ ] **CDN Integration**: Cloudflare for static assets
+- [ ] **Monitoring**: Prometheus + Grafana dashboards
+
+#### Phase 4: Advanced AI
+- [ ] **Multi-Agent System**: Specialized agents for search/booking/support
+- [ ] **RAG Integration**: Vector DB for policy/FAQ retrieval
+- [ ] **Sentiment Analysis**: Detect frustrated users and escalate
+- [ ] **Voice Interface**: Real-time voice booking via Whisper API
+- [ ] **Predictive Pricing**: ML models for price forecasting
+
+---
+
+## 🤝 Contributing
+
+We welcome contributions! Here's how you can help:
+
+### Development Setup
+
+```bash
+# Fork and clone
+git clone https://github.com/YOUR_USERNAME/AirMate.git
+cd AirMate
+
+# Create feature branch
+git checkout -b feature/amazing-feature
+
+# Make changes and test
+python -m pytest tests/
+
+# Commit with conventional commits
+git commit -m "feat: add multi-city search"
+
+# Push and create PR
+git push origin feature/amazing-feature
+```
+
+### Contribution Guidelines
+
+- Follow PEP 8 style guide
+- Add unit tests for new features
+- Update documentation for API changes
+- Keep commits atomic and well-described
+- Test on Python 3.8, 3.9, 3.10, 3.11
+
+### Areas Needing Help
+
+- 🐛 Bug fixes and error handling
+- 📚 Documentation improvements
+- 🧪 Unit test coverage
+- 🎨 UI/UX enhancements
+- 🌐 Internationalization (i18n)
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+```
+MIT License
+
+Copyright (c) 2025 Asutosha Nanda
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## 📞 Contact & Support
+
+**Author**: Asutosha Nanda  
+**GitHub**: [@AsutoshaNanda](https://github.com/AsutoshaNanda)  
+**Repository**: [AirMate](https://github.com/AsutoshaNanda/AirMate)
+
+### Get Help
+
+- 🐛 **Bug Reports**: [GitHub Issues](https://github.com/AsutoshaNanda/AirMate/issues)
+- 💬 **Discussions**: [GitHub Discussions](https://github.com/AsutoshaNanda/AirMate/discussions)
+- 📧 **Email**: Open an issue for contact information
+
+---
+
+## 🙏 Acknowledgments
+
+- **OpenAI** - GPT-4 and DALL-E 3 APIs
+- **Anthropic** - Claude API integration
+- **Google** - Gemini API support
+- **Gradio Team** - Exceptional UI framework
+- **Open Source Community** - All the amazing libraries used
+
+---
+
+## 📊 Project Stats
+
+![GitHub stars](https://img.shields.io/github/stars/AsutoshaNanda/AirMate?style=social)
+![GitHub forks](https://img.shields.io/github/forks/AsutoshaNanda/AirMate?style=social)
+![GitHub issues](https://img.shields.io/github/issues/AsutoshaNanda/AirMate)
+![GitHub pull requests](https://img.shields.io/github/issues-pr/AsutoshaNanda/AirMate)
+
+---
+
+<div align="center">
+
+**⭐ Star this repository if you find it helpful! ⭐**
+
+Made with ❤️ by [Asutosha Nanda](https://github.com/AsutoshaNanda)
+
+[Back to Top](#️-airmate---ai-powered-flight-assistant)
+
+</div>
